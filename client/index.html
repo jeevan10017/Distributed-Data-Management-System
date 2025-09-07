@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Distributed DB API Tester</title>
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <style>
+      /* Basic modern styling */
+      body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; line-height: 1.6; margin: 0; padding: 20px; background-color: #f4f7f9; color: #333; }
+      #app { max-width: 900px; margin: 0 auto; background-color: #fff; padding: 20px; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.08); }
+      h1, h2 { color: #1a253c; }
+      .card { border: 1px solid #e0e6ed; border-radius: 6px; padding: 16px; margin-bottom: 20px; }
+      .form-group { margin-bottom: 16px; }
+      label { display: block; font-weight: 600; margin-bottom: 6px; font-size: 0.9em; color: #555; }
+      textarea, input { width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 4px; font-family: monospace; font-size: 14px; box-sizing: border-box; }
+      textarea { min-height: 200px; resize: vertical; }
+      button { background-color: #007bff; color: white; border: none; padding: 12px 20px; border-radius: 4px; cursor: pointer; font-weight: 600; transition: background-color 0.2s; }
+      button:hover { background-color: #0056b3; }
+      button:disabled { background-color: #a0c7e4; cursor: not-allowed; }
+      .response-area { margin-top: 20px; }
+      pre { background-color: #2d2d2d; color: #f8f8f2; padding: 16px; border-radius: 4px; white-space: pre-wrap; word-wrap: break-word; font-family: 'Courier New', Courier, monospace; }
+      .status { font-weight: bold; padding: 4px 8px; border-radius: 4px; }
+      .status-success { color: #155724; background-color: #d4edda; }
+      .status-error { color: #721c24; background-color: #f8d7da; }
+      .presets { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; }
+      .preset-btn { background-color: #6c757d; font-size: 0.9em; padding: 8px 12px; }
+      .preset-btn:hover { background-color: #5a6268; }
+    </style>
+</head>
+<body>
+    <div id="app"></div>
+
+    <script type="text/babel">
+      const { useState, useEffect } = React;
+
+      const apiPresets = {
+        init: {
+          method: 'POST',
+          endpoint: '/init',
+          body: JSON.stringify({
+            "N": 3,
+            "schema": {
+              "columns": ["stud_id", "stud_name", "stud_marks"],
+              "dtypes": ["Number", "String", "Number"]
+            },
+            "shards": [
+              { "stud_id_low": 0, "shard_id": "sh1", "shard_size": 4096 },
+              { "stud_id_low": 4096, "shard_id": "sh2", "shard_size": 4096 },
+              { "stud_id_low": 8192, "shard_id": "sh3", "shard_size": 4096 }
+            ],
+            "servers": {
+              "Server0": ["sh1", "sh2"],
+              "Server1": ["sh2", "sh3"],
+              "Server2": ["sh1", "sh3"]
+            }
+          }, null, 2)
+        },
+        status: { method: 'GET', endpoint: '/status', body: '' },
+        write: {
+          method: 'POST',
+          endpoint: '/write',
+          body: JSON.stringify({
+            "data": [
+              { "stud_id": 1001, "stud_name": "Alice", "stud_marks": 88 },
+              { "stud_id": 5005, "stud_name": "Bob", "stud_marks": 92 }
+            ]
+          }, null, 2)
+        },
+        read: {
+          method: 'POST',
+          endpoint: '/read',
+          body: JSON.stringify({
+            "stud_id": { "low": 1000, "high": 6000 }
+          }, null, 2)
+        }
+      };
+
+      function App() {
+        const [baseUrl, setBaseUrl] = useState('http://localhost:5000');
+        const [endpoint, setEndpoint] = useState('/status');
+        const [method, setMethod] = useState('GET');
+        const [body, setBody] = useState('');
+        const [response, setResponse] = useState(null);
+        const [status, setStatus] = useState(null);
+        const [loading, setLoading] = useState(false);
+
+        const loadPreset = (presetKey) => {
+          const preset = apiPresets[presetKey];
+          setMethod(preset.method);
+          setEndpoint(preset.endpoint);
+          setBody(preset.body);
+        };
+
+        const handleSubmit = async (e) => {
+          e.preventDefault();
+          setLoading(true);
+          setResponse(null);
+          setStatus(null);
+
+          try {
+            const options = {
+              method,
+              headers: { 'Content-Type': 'application/json' },
+            };
+            if (method !== 'GET' && body) {
+              options.body = body;
+            }
+
+            const res = await fetch(baseUrl + endpoint, options);
+            const data = await res.json();
+            setStatus({ code: res.status, text: res.statusText, ok: res.ok });
+            setResponse(data);
+          } catch (err) {
+            setStatus({ code: 'ERR', text: 'Network Error', ok: false });
+            setResponse({ error: err.message });
+          } finally {
+            setLoading(false);
+          }
+        };
+
+        return (
+          <div>
+            <h1>Distributed DB API Tester</h1>
+            <div className="card">
+              <h2>Request</h2>
+              <div className="presets">
+                {Object.keys(apiPresets).map(key => (
+                  <button key={key} className="preset-btn" onClick={() => loadPreset(key)}>
+                    {key.charAt(0).toUpperCase() + key.slice(1)}
+                  </button>
+                ))}
+              </div>
+              <form onSubmit={handleSubmit}>
+                <div className="form-group">
+                  <label>URL</label>
+                  <input type="text" value={baseUrl + endpoint} readOnly />
+                </div>
+                <div className="form-group">
+                  <label>Request Body (JSON)</label>
+                  <textarea value={body} onChange={e => setBody(e.target.value)} disabled={method === 'GET'} />
+                </div>
+                <button type="submit" disabled={loading}>
+                  {loading ? 'Sending...' : `Send ${method} Request`}
+                </button>
+              </form>
+            </div>
+            {response && (
+              <div className="response-area card">
+                <h2>Response</h2>
+                <p>Status: <span className={status.ok ? 'status status-success' : 'status status-error'}>
+                  {status.code} {status.text}
+                </span></p>
+                <pre>{JSON.stringify(response, null, 2)}</pre>
+              </div>
+            )}
+          </div>
+        );
+      }
+
+      ReactDOM.render(<App />, document.getElementById('app'));
+    </script>
+</body>
+</html>

@@ -1,0 +1,25 @@
+{
+  "name": "distributed-db-js",
+  "version": "1.0.0",
+  "description": "A distributed data management system with sharding and replication in Node.js.",
+  "main": "index.js",
+  "private": true,
+  "workspaces": [
+    "load_balancer",
+    "server"
+  ],
+  "scripts": {
+    "start": "docker-compose up --build -d",
+    "stop": "docker-compose down",
+    "logs": "docker-compose logs -f"
+  },
+  "keywords": [
+    "nodejs",
+    "distributed-systems",
+    "sharding",
+    "database",
+    "docker"
+  ],
+  "author": "Gemini",
+  "license": "ISC"
+}
